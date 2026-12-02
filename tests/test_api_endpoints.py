@@ -52,8 +52,8 @@ def test_ci_generate_and_run_endpoints(tmp_path, sample_bench_yaml: str) -> None
     assert run_resp.status_code == 200
     data = run_resp.json()
     assert data["mode"] == "simulator"
-    assert data["summary"]["total"] == 5
-    assert data["summary"]["failed"] == 2
+    assert data["summary"]["total"] == 40
+    assert data["summary"]["failed"] == 5
 
 
 def test_polarion_coverage_and_sync_endpoints(

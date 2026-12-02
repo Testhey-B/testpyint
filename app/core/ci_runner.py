@@ -24,13 +24,13 @@ def _find_eq_by_type(bench: BenchConfig, eq_type: str, fallback_idx: int = 0) ->
 
 
 def build_simulated_junit_xml(bench: BenchConfig, campaign_name: str) -> str:
-    """Generate a realistic JUnit XML report with PASSED and FAILED HIL test cases."""
+    """Generate a realistic JUnit XML report with 40 HIL test cases (35 PASSED, 5 FAILED)."""
     psu_id, psu_ip = _find_eq_by_type(bench, "alimentation")
     ecu_id, ecu_ip = _find_eq_by_type(bench, "carte_cible")
     osc_id, osc_ip = _find_eq_by_type(bench, "oscilloscope")
     can_id, can_ip = _find_eq_by_type(bench, "sonde")
 
-    test_cases = [
+    test_cases: list[dict[str, str]] = [
         {
             "name": "test_req_hil_001_power_ramp_24v",
             "classname": f"hil.{campaign_name}.power",
@@ -87,8 +87,101 @@ def build_simulated_junit_xml(bench: BenchConfig, campaign_name: str) -> str:
             "eq_id": ecu_id,
             "status": "PASSED",
         },
+        {
+            "name": "test_req_hil_002_can_busoff_recovery_time",
+            "classname": f"hil.{campaign_name}.can_bus",
+            "time": "2.94",
+            "req_id": "REQ-HIL-002",
+            "eq_id": can_id,
+            "status": "FAILED",
+            "message": f"BusOff recovery exceeded 100ms threshold on {can_id} ({can_ip}): measured=245ms",
+            "trace": (
+                f"Traceback (most recent call last):\n"
+                f"  File \"campaigns/{campaign_name}/test_can_recovery.py\", line 41, in test_req_hil_002_can_busoff_recovery_time\n"
+                f"    assert recovery_ms <= 100.0\n"
+                f"AssertionError: BusOff recovery took 245.0 ms (limit 100.0 ms) on {can_id} ({can_ip})."
+            ),
+        },
+        {
+            "name": "test_req_hil_003_dtc_memory_persistence",
+            "classname": f"hil.{campaign_name}.diagnostics",
+            "time": "1.87",
+            "req_id": "REQ-HIL-003",
+            "eq_id": ecu_id,
+            "status": "FAILED",
+            "message": f"NVM write verification failed on {ecu_id} ({ecu_ip}): DTC 0xC10087 missing after KL15 reset",
+            "trace": (
+                f"Traceback (most recent call last):\n"
+                f"  File \"campaigns/{campaign_name}/test_dtc_nvm.py\", line 112, in test_req_hil_003_dtc_memory_persistence\n"
+                f"    assert '0xC10087' in stored_dtcs\n"
+                f"AssertionError: DTC 0xC10087 not persisted in EEPROM/NVM on {ecu_id} after power cycle."
+            ),
+        },
+        {
+            "name": "test_req_hil_003_xcp_daq_overflow",
+            "classname": f"hil.{campaign_name}.calibration",
+            "time": "3.48",
+            "req_id": "REQ-HIL-003",
+            "eq_id": ecu_id,
+            "status": "FAILED",
+            "message": f"XCP_on_Ethernet DAQ buffer overflow on {ecu_id} ({ecu_ip}:5555) at 1kHz raster",
+            "trace": (
+                f"Traceback (most recent call last):\n"
+                f"  File \"campaigns/{campaign_name}/test_xcp_daq.py\", line 73, in test_req_hil_003_xcp_daq_overflow\n"
+                f"    assert daq_lost_packets == 0\n"
+                f"AssertionError: 17 DAQ DTO packets dropped on {ecu_id} ({ecu_ip}:5555), DTO_CTR gap detected."
+            ),
+        },
     ]
 
+    passed_specs = [
+        ("power_undervoltage_9v_hold", "power", "REQ-HIL-001", psu_id, "1.15"),
+        ("power_overvoltage_32v_clamp", "power", "REQ-HIL-001", psu_id, "1.34"),
+        ("power_cranking_pulse_iso16750", "power", "REQ-HIL-001", psu_id, "2.08"),
+        ("power_kl30_quiescent_current", "power", "REQ-HIL-001", psu_id, "0.95"),
+        ("power_kl15_wakeup_latency", "power", "REQ-HIL-001", psu_id, "0.78"),
+        ("power_reverse_polarity_protection", "power", "REQ-HIL-001", psu_id, "1.22"),
+        ("power_load_dump_suppression", "power", "REQ-HIL-001", psu_id, "1.64"),
+        ("power_dcdc_efficiency_nominal", "power", "REQ-HIL-001", psu_id, "1.05"),
+        ("signals_pwm_duty_10_percent", "signals", "REQ-HIL-004", osc_id, "1.12"),
+        ("signals_pwm_duty_50_percent", "signals", "REQ-HIL-004", osc_id, "1.09"),
+        ("signals_pwm_duty_90_percent", "signals", "REQ-HIL-004", osc_id, "1.14"),
+        ("signals_pwm_freq_20khz_stability", "signals", "REQ-HIL-004", osc_id, "1.56"),
+        ("signals_adc_resolution_12bit", "signals", "REQ-HIL-004", osc_id, "0.88"),
+        ("signals_adc_linearity_vref", "signals", "REQ-HIL-004", osc_id, "0.93"),
+        ("signals_dac_slew_rate_check", "signals", "REQ-HIL-004", osc_id, "1.21"),
+        ("signals_rise_time_mosfet_gate", "signals", "REQ-HIL-004", osc_id, "1.44"),
+        ("signals_fall_time_mosfet_gate", "signals", "REQ-HIL-004", osc_id, "1.39"),
+        ("signals_hall_sensor_phase_sync", "signals", "REQ-HIL-004", osc_id, "1.67"),
+        ("signals_resolver_excitation_10khz", "signals", "REQ-HIL-004", osc_id, "1.73"),
+        ("signals_lin_bus_frame_checksum", "signals", "REQ-HIL-004", can_id, "0.84"),
+        ("safety_pt100_open_circuit_diag", "safety", "REQ-HIL-005", ecu_id, "1.31"),
+        ("safety_pt100_short_gnd_diag", "safety", "REQ-HIL-005", ecu_id, "1.27"),
+        ("safety_watchdog_window_reset", "safety", "REQ-HIL-005", ecu_id, "1.52"),
+        ("safety_safe_state_torque_zero", "safety", "REQ-HIL-005", ecu_id, "1.88"),
+        ("safety_hw_interlock_hv_cutoff", "safety", "REQ-HIL-005", ecu_id, "1.45"),
+        ("safety_overcurrent_shunt_trip", "safety", "REQ-HIL-005", psu_id, "1.36"),
+        ("safety_crc_flash_boot_check", "safety", "REQ-HIL-005", ecu_id, "1.19"),
+        ("safety_ram_march_c_selftest", "safety", "REQ-HIL-005", ecu_id, "1.02"),
+        ("safety_redundant_uC_lockstep", "safety", "REQ-HIL-005", ecu_id, "1.63"),
+        ("safety_iso26262_asil_c_fault_inj", "safety", "REQ-HIL-005", ecu_id, "2.11"),
+        ("safety_thermal_derating_curve", "safety", "REQ-HIL-005", ecu_id, "1.74"),
+        ("safety_emergency_stop_latency", "safety", "REQ-HIL-005", ecu_id, "0.91"),
+    ]
+
+    for idx, (slug, module, req_id, eq_id, duration) in enumerate(passed_specs, start=6):
+        test_cases.append(
+            {
+                "name": f"test_req_hil_{idx:03d}_{slug}",
+                "classname": f"hil.{campaign_name}.{module}",
+                "time": duration,
+                "req_id": req_id,
+                "eq_id": eq_id,
+                "status": "PASSED",
+            }
+        )
+
+    total_time = sum(float(tc["time"]) for tc in test_cases)
     suite = etree.Element(
         "testsuite",
         name=f"{bench.bench_id}_{campaign_name}",
@@ -96,7 +189,7 @@ def build_simulated_junit_xml(bench: BenchConfig, campaign_name: str) -> str:
         failures=str(sum(1 for t in test_cases if t["status"] == "FAILED")),
         errors="0",
         skipped="0",
-        time="14.21",
+        time=f"{total_time:.2f}",
     )
 
     for tc in test_cases:
@@ -156,10 +249,10 @@ async def _run_simulator(
         (0.15, f"[{_ts()}] [INIT] Démarrage pipeline {engine.value.upper()} ({run_id}) sur {bench.bench_id}"),
         (0.30, f"[{_ts()}] [PREPARE] Vérification connectivité de {len(bench.equipments)} équipements..."),
         (0.50, f"[{_ts()}] [FLASH] Programmation calculateur cible via XCP_on_Ethernet... OK"),
-        (0.70, f"[{_ts()}] [TEST] Exécution campagne '{campaign_name}' (5 cas de test)..."),
-        (0.85, f"[{_ts()}] [TEST] KO détecté sur test_req_hil_002_can_fd_5mbps_zero_loss (42 trames perdues)"),
-        (0.95, f"[{_ts()}] [TEST] KO détecté sur test_req_hil_003_uds_diag_latency (Timeout 187.4ms > 50ms)"),
-        (1.00, f"[{_ts()}] [REPORT] Génération junit_results.xml terminée (3 PASSED / 2 FAILED)."),
+        (0.70, f"[{_ts()}] [TEST] Exécution campagne '{campaign_name}' (40 cas de test)..."),
+        (0.85, f"[{_ts()}] [TEST] 5 KO détectés (CAN-FD, UDS 0x22, BusOff recovery, NVM DTC, XCP DAQ)"),
+        (0.95, f"[{_ts()}] [TEST] 35 cas de test PASSED (alimentation, signaux PWM/ADC, sécurité ASIL-C)"),
+        (1.00, f"[{_ts()}] [REPORT] Génération junit_results.xml terminée (35 PASSED / 5 FAILED)."),
     ]
 
     for progress, line in steps:

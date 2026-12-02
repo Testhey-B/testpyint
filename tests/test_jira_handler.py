@@ -21,7 +21,7 @@ def test_build_jira_tickets_and_exports(sample_bench: BenchConfig) -> None:
     analyses = analyze_failed_tests(summary.tests, bench=sample_bench)
 
     tickets = build_jira_tickets_from_run(summary, analyses, bench=sample_bench, project_key="HIL")
-    assert len(tickets) == 2
+    assert len(tickets) == 5
     assert tickets[0].issue_key == "HIL-101"
     assert tickets[1].issue_key == "HIL-102"
     assert tickets[0].issue_type == "Bug"
@@ -31,14 +31,14 @@ def test_build_jira_tickets_and_exports(sample_bench: BenchConfig) -> None:
     # JSON export
     payload = json.loads(export_jira_json(tickets))
     assert "issueUpdates" in payload
-    assert len(payload["issueUpdates"]) == 2
+    assert len(payload["issueUpdates"]) == 5
     assert payload["issueUpdates"][0]["fields"]["project"]["key"] == "HIL"
 
     # CSV export
     csv_text = export_jira_csv(tickets)
     rows = list(csv.reader(io.StringIO(csv_text)))
     assert rows[0] == ["Summary", "Issue Type", "Priority", "Labels", "Environment", "Description"]
-    assert len(rows) == 3
+    assert len(rows) == 6
 
 
 def test_jira_export_endpoint(tmp_path, sample_bench: BenchConfig) -> None:
