@@ -1,0 +1,125 @@
+bench_id: HIL-BENCH-01
+name: Paillasse HIL Powertrain & BMS v2
+location: Labo Bâtiment C - Baie 04
+status: online
+grid:
+  cols: 4
+  rows: 3
+connections:
+  - source: PSU-KEYSIGHT-01
+    target: ECU-VCU-TARGET
+    link_type: power_24v
+    label: Alimentation 24V DC
+  - source: ECU-VCU-TARGET
+    target: OSC-TEK-01
+    link_type: signal_analog
+    label: Bus CAN-FD & PWM
+  - source: PROBE-CAN-01
+    target: ECU-VCU-TARGET
+    link_type: telemetry_can
+    label: Sonde CANoe / Trace
+  - source: PROBE-TEMP-01
+    target: ECU-VCU-TARGET
+    link_type: sensor_pt100
+    label: Sonde Thermique PT100
+equipments:
+  - id: PSU-KEYSIGHT-01
+    name: Alimentation Programmable Keysight N6705C
+    type: alimentation
+    position:
+      x: 0
+      y: 0
+    ip_address: 192.168.10.11
+    serial_number: MY59001422
+    firmware_version: D.02.08
+    status: online
+    capabilities:
+      - scpi_over_tcp
+      - programmable_ovp
+      - current_profiling
+    specs:
+      voltage_max_v: 60.0
+      current_max_a: 20.0
+      power_max_w: 600
+      scpi_port: 5025
+      channels: 4
+
+  - id: ECU-VCU-TARGET
+    name: Calculateur Cible VCU-Gen4 (AUTOSAR)
+    type: carte_cible
+    position:
+      x: 1
+      y: 1
+    ip_address: 192.168.10.20
+    serial_number: VCU-G4-00891
+    firmware_version: 4.12.0-rc3
+    status: online
+    capabilities:
+      - can_fd_5mbps
+      - ethernet_someip
+      - uds_diagnostics
+    specs:
+      mcu: Infineon Aurix TC397
+      nominal_voltage_v: 24.0
+      can_bitrate_kbps: 5000
+      diag_port: 13400
+      flash_protocol: XCP_on_Ethernet
+
+  - id: OSC-TEK-01
+    name: Oscilloscope Tektronix MSO54
+    type: oscilloscope
+    position:
+      x: 3
+      y: 0
+    ip_address: 192.168.10.15
+    serial_number: C012984
+    firmware_version: 1.44.3
+    status: online
+    capabilities:
+      - waveform_capture
+      - can_fd_decode
+      - scpi_visa
+    specs:
+      bandwidth_ghz: 1.0
+      channels: 4
+      sample_rate_gsps: 6.25
+      scpi_port: 4000
+
+  - id: PROBE-CAN-01
+    name: Sonde Bus CAN-FD Vector VN1640A
+    type: sonde
+    position:
+      x: 0
+      y: 2
+    ip_address: 192.168.10.31
+    serial_number: VN1640-77412
+    firmware_version: 21.30.1
+    status: degraded
+    capabilities:
+      - can_fd_injection
+      - bus_load_monitoring
+      - error_frame_capture
+    specs:
+      channels: 4
+      protocol: ISO 11898-2
+      termination_ohm: 120
+      port: 29000
+
+  - id: PROBE-TEMP-01
+    name: Sonde Thermique & Acquisition NI-cDAQ
+    type: sonde
+    position:
+      x: 2
+      y: 2
+    ip_address: 192.168.10.35
+    serial_number: NI-9217-5503
+    firmware_version: 3.1.0
+    status: online
+    capabilities:
+      - pt100_rtd
+      - thermal_cutoff_alert
+    specs:
+      range_c: "-50 to +250"
+      accuracy_c: 0.15
+      sample_rate_hz: 100
+      modbus_port: 502

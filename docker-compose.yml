@@ -1,0 +1,12 @@
+services:
+  hil-twin-app:
+    build: .
+    container_name: hil-twin-polarion-poc
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./samples:/app/samples:ro
+    restart: unless-stopped
