@@ -44,6 +44,8 @@ class PolarionPanelView:
         self.polarion_synced_reqs: list[ReqIFRequirement] = list(self.requirements)
 
         self.metrics_row: ui.row | None = None
+        self.error_banner: ui.row | None = None
+        self.error_label: ui.label | None = None
         self.polarion_viewer_container: ui.column | None = None
 
     def build(self) -> None:
@@ -82,9 +84,24 @@ class PolarionPanelView:
                         on_click=self._download_doc_markdown,
                     ).props("outline color=emerald dense")
 
+            with ui.row().classes(
+                "w-full items-center gap-2 bg-rose-950/80 border border-rose-800 rounded-xl px-3.5 py-2.5 hidden"
+            ) as self.error_banner:
+                ui.icon("error_outline", size="sm").classes("text-rose-400 shrink-0")
+                self.error_label = ui.label("").classes("text-xs mono-font text-rose-200 flex-1")
+
             self.metrics_row = ui.row().classes("w-full gap-3")
             self.polarion_viewer_container = ui.column().classes("w-full gap-2")
             self._render()
+
+    def _show_error(self, message: str) -> None:
+        if self.error_label and self.error_banner:
+            self.error_label.text = message
+            self.error_banner.classes(remove="hidden")
+
+    def _clear_error(self) -> None:
+        if self.error_banner:
+            self.error_banner.classes(add="hidden")
 
     def update_from_run(self, summary: JUnitSummary, analyses: list[AIKOAnalysis]) -> None:
         self.last_summary = summary
@@ -95,20 +112,29 @@ class PolarionPanelView:
 
     def _simulate_and_sync(self) -> None:
         """One-click simulation: runs simulated JUnit + AI KO analysis and syncs into Polarion LiveDoc."""
+        self._clear_error()
         if not self.requirements:
-            ui.notify("Aucune exigence ReqIF chargée.", type="warning")
+            msg = "Aucune exigence ReqIF chargée."
+            self._show_error(msg)
+            ui.notify(msg, type="warning")
             return
-        if self.get_bench:
-            bench = self.get_bench()
-            junit_xml = build_simulated_junit_xml(bench, "HIL_Polarion_Sim")
-            summary = parse_junit_xml(junit_xml)
-            analyses = analyze_failed_tests(summary.tests, bench=bench)
-            self.last_summary = summary
-            self.last_analyses = analyses
-            self.coverage = compute_coverage(self.requirements, summary, analyses)
-        self._sync_polarion()
+        try:
+            if self.get_bench:
+                bench = self.get_bench()
+                junit_xml = build_simulated_junit_xml(bench, "HIL_Polarion_Sim")
+                summary = parse_junit_xml(junit_xml)
+                analyses = analyze_failed_tests(summary.tests, bench=bench)
+                self.last_summary = summary
+                self.last_analyses = analyses
+                self.coverage = compute_coverage(self.requirements, summary, analyses)
+            self._sync_polarion()
+        except Exception as exc:
+            err_msg = f"Erreur lors de la simulation Polarion : {exc}"
+            self._show_error(err_msg)
+            ui.notify(err_msg, type="negative")
 
     def _handle_upload(self, e: events.UploadEventArguments) -> None:
+        self._clear_error()
         try:
             content = e.content.read().decode("utf-8")
             filename = (e.name or "").lower()
@@ -152,7 +178,9 @@ class PolarionPanelView:
             self._render()
             ui.notify(f"{len(reqs)} exigences importées depuis {e.name}", type="positive")
         except Exception as exc:
-            ui.notify(f"Erreur import ReqIF/JSON : {exc}", type="negative")
+            err_msg = f"Erreur import ReqIF/JSON : {exc}"
+            self._show_error(err_msg)
+            ui.notify(err_msg, type="negative")
 
     def _download_enriched_reqif(self) -> None:
         if not self.raw_reqif_xml or not self.coverage:

@@ -21,6 +21,8 @@ class JiraPanelView:
         self.tickets: list[JiraTicket] = []
 
         self.container: ui.column | None = None
+        self.error_banner: ui.row | None = None
+        self.error_label: ui.label | None = None
 
     def build(self) -> None:
         with ui.column().classes("w-full gap-3"):
@@ -49,6 +51,12 @@ class JiraPanelView:
                         on_click=self._download_json,
                     ).props("outline color=amber dense").classes("h-10 px-3")
 
+            with ui.row().classes(
+                "w-full items-center gap-2 bg-rose-950/80 border border-rose-800 rounded-xl px-3.5 py-2.5 hidden"
+            ) as self.error_banner:
+                ui.icon("error_outline", size="sm").classes("text-rose-400 shrink-0")
+                self.error_label = ui.label("").classes("text-xs mono-font text-rose-200 flex-1")
+
             self.container = ui.column().classes("w-full gap-3")
             self._render()
 
@@ -70,12 +78,21 @@ class JiraPanelView:
             self.update_from_run(self.last_summary, self.last_analyses)
 
     def _simulate_tickets(self) -> None:
-        bench = self.get_bench()
-        junit_xml = build_simulated_junit_xml(bench, "HIL_Jira_Export_Sim")
-        summary = parse_junit_xml(junit_xml)
-        analyses = analyze_failed_tests(summary.tests, bench=bench)
-        self.update_from_run(summary, analyses)
-        ui.notify(f"{len(self.tickets)} tickets Jira générés depuis les KO détectés", type="positive")
+        if self.error_banner:
+            self.error_banner.classes(add="hidden")
+        try:
+            bench = self.get_bench()
+            junit_xml = build_simulated_junit_xml(bench, "HIL_Jira_Export_Sim")
+            summary = parse_junit_xml(junit_xml)
+            analyses = analyze_failed_tests(summary.tests, bench=bench)
+            self.update_from_run(summary, analyses)
+            ui.notify(f"{len(self.tickets)} tickets Jira générés depuis les KO détectés", type="positive")
+        except Exception as exc:
+            err_msg = f"Erreur génération tickets Jira : {exc}"
+            if self.error_label and self.error_banner:
+                self.error_label.text = err_msg
+                self.error_banner.classes(remove="hidden")
+            ui.notify(err_msg, type="negative")
 
     def _download_csv(self) -> None:
         if not self.tickets:

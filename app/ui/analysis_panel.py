@@ -18,6 +18,17 @@ class AnalysisPanelView:
                 "text-sm text-slate-400 italic py-6 text-center w-full"
             )
 
+    def show_error(self, message: str) -> None:
+        if not self.container:
+            return
+        self.container.clear()
+        with self.container:
+            with ui.card().classes("w-full bg-rose-950/80 border border-rose-800 p-4 rounded-xl gap-1"):
+                with ui.row().classes("items-center gap-2"):
+                    ui.icon("error_outline", size="sm").classes("text-rose-400")
+                    ui.label("Erreur d'analyse de campagne").classes("text-sm font-bold text-rose-200")
+                ui.label(message).classes("text-xs mono-font text-rose-100")
+
     def update_results(self, summary: JUnitSummary, analyses: list[AIKOAnalysis]) -> None:
         if not self.container:
             return

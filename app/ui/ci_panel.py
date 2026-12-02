@@ -32,6 +32,8 @@ class CIPanelView:
         self.log_area: ui.log | None = None
         self.status_badge: ui.badge | None = None
         self.run_button: ui.button | None = None
+        self.error_banner: ui.row | None = None
+        self.error_label: ui.label | None = None
 
     def build(self) -> None:
         with ui.column().classes("w-full gap-3"):
@@ -104,6 +106,12 @@ class CIPanelView:
 
             self.progress_bar = ui.linear_progress(value=0.0, show_value=False).props("color=cyan rounded").classes("w-full")
 
+            with ui.row().classes(
+                "w-full items-center gap-2 bg-rose-950/80 border border-rose-800 rounded-xl px-3.5 py-2.5 hidden"
+            ) as self.error_banner:
+                ui.icon("error_outline", size="sm").classes("text-rose-400 shrink-0")
+                self.error_label = ui.label("").classes("text-xs mono-font text-rose-200 flex-1")
+
             ui.label("Logs d'exécution temps réel").classes("text-xs font-semibold uppercase tracking-wider text-slate-400")
             self.log_area = ui.log(max_lines=100).classes(
                 "w-full h-44 bg-slate-950 border border-slate-800 rounded-lg p-2 text-xs mono-font text-slate-200"
@@ -126,9 +134,21 @@ class CIPanelView:
             self.preview_code.language = "Groovy" if self.engine == CIEngine.JENKINS else "YAML"
             self.preview_code.value = generated.content
 
+    def _show_error(self, message: str) -> None:
+        if self.error_label and self.error_banner:
+            self.error_label.text = message
+            self.error_banner.classes(remove="hidden")
+
+    def _clear_error(self) -> None:
+        if self.error_banner:
+            self.error_banner.classes(add="hidden")
+
     async def _fetch_github_results(self) -> None:
+        self._clear_error()
         if not self.gh_owner or not self.gh_repo or not self.gh_token:
-            ui.notify("Renseignez Owner, Repository et Token GitHub (ou configurez .env).", type="warning")
+            msg = "Renseignez Owner, Repository et Token GitHub (ou configurez .env)."
+            self._show_error(msg)
+            ui.notify(msg, type="warning")
             return
         if self.log_area:
             self.log_area.clear()
@@ -148,21 +168,30 @@ class CIPanelView:
             latest_conc = runs[0].get("conclusion") or runs[0].get("status", "unknown")
             if self.status_badge:
                 self.status_badge.text = f"GITHUB: {str(latest_conc).upper()}"
-                self.status_badge.props(f"color={'emerald' if latest_conc == 'success' else 'amber'}")
+                self.status_badge.props(f"color={'emerald' if latest_conc == 'success' else 'rose'}")
             if self.progress_bar:
                 self.progress_bar.value = 1.0
+            if latest_conc in ("failure", "cancelled", "timed_out"):
+                self._show_error(f"Le dernier run GitHub Actions s'est terminé en échec ({latest_conc}).")
             ui.notify(f"{len(runs)} runs GitHub Actions récupérés", type="positive")
         except Exception as exc:
+            err_msg = f"Erreur GitHub API : {exc}"
             if self.log_area:
                 self.log_area.push(f"[GITHUB ERROR] {exc}")
-            ui.notify(f"Erreur GitHub API : {exc}", type="negative")
+            if self.status_badge:
+                self.status_badge.text = "ERREUR GITHUB"
+                self.status_badge.props("color=rose")
+            self._show_error(err_msg)
+            ui.notify(err_msg, type="negative")
 
     async def _launch_pipeline(self) -> None:
+        self._clear_error()
         if self.run_button:
             self.run_button.disable()
         if self.log_area:
             self.log_area.clear()
         if self.progress_bar:
+            self.progress_bar.props("color=cyan rounded")
             self.progress_bar.value = 0.05
         if self.status_badge:
             self.status_badge.text = "EN COURS..."
@@ -188,9 +217,32 @@ class CIPanelView:
                 is_ok = result.status == "passed"
                 self.status_badge.text = f"{result.mode.upper()} : {result.summary.passed}/{result.summary.total} OK"
                 self.status_badge.props(f"color={'emerald' if is_ok else 'rose'}")
+            if result.summary.failed > 0 or result.summary.errors > 0:
+                if self.progress_bar:
+                    self.progress_bar.props("color=rose rounded")
+                ko_count = result.summary.failed + result.summary.errors
+                self._show_error(
+                    f"Exécution terminée avec {ko_count} test(s) en KO ({result.run_id}). "
+                    "Consultez les onglets « Analyse IA & KO » et « Tickets Jira »."
+                )
             if self.on_run_completed:
                 await self.on_run_completed(result)
-            ui.notify(f"Campagne {result.run_id} terminée ({result.summary.failed} KO)", type="warning" if result.summary.failed else "positive")
+            ui.notify(
+                f"Campagne {result.run_id} terminée ({result.summary.failed} KO)",
+                type="warning" if result.summary.failed else "positive",
+            )
+        except Exception as exc:
+            err_msg = f"Échec critique lors de l'exécution de la pipeline : {exc}"
+            if self.log_area:
+                self.log_area.push(f"[ERROR] {err_msg}")
+            if self.progress_bar:
+                self.progress_bar.props("color=rose rounded")
+                self.progress_bar.value = 1.0
+            if self.status_badge:
+                self.status_badge.text = "ERREUR EXÉCUTION"
+                self.status_badge.props("color=rose")
+            self._show_error(err_msg)
+            ui.notify(err_msg, type="negative")
         finally:
             if self.run_button:
                 self.run_button.enable()

@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
+from urllib.parse import urlparse
 import httpx
 from lxml import etree
 
@@ -185,6 +186,27 @@ async def _run_simulator(
     )
 
 
+def _normalize_gitlab_config(url: str, project_id: str) -> tuple[str, str]:
+    """Ensure GitLab URL is an instance root and project_id includes namespace when needed."""
+    cleaned_url = url.strip().rstrip("/")
+    cleaned_project = project_id.strip().strip("/")
+    parsed = urlparse(cleaned_url)
+    path_parts = [p for p in parsed.path.split("/") if p]
+
+    if parsed.netloc.lower() in {"gitlab.com", "www.gitlab.com"} and path_parts:
+        base_url = f"{parsed.scheme}://{parsed.netloc}"
+        if cleaned_project and not cleaned_project.isdigit() and "/" not in cleaned_project:
+            if path_parts[-1] == cleaned_project:
+                cleaned_project = "/".join(path_parts)
+            else:
+                cleaned_project = f"{'/'.join(path_parts)}/{cleaned_project}"
+        elif not cleaned_project:
+            cleaned_project = "/".join(path_parts)
+        return base_url, cleaned_project
+
+    return cleaned_url, cleaned_project
+
+
 async def _trigger_gitlab(
     bench: BenchConfig,
     campaign_name: str,
@@ -194,19 +216,26 @@ async def _trigger_gitlab(
 ) -> CIRunResponse:
     import gitlab  # noqa: PLC0415
 
+    gitlab_url, project_id = _normalize_gitlab_config(cfg.gitlab_url, cfg.gitlab_project_id)
+
     if on_progress:
-        await on_progress(0.25, f"[GITLAB] Connexion à {cfg.gitlab_url} (projet {cfg.gitlab_project_id})...")
-    gl = gitlab.Gitlab(cfg.gitlab_url, private_token=cfg.gitlab_token)
-    project = gl.projects.get(cfg.gitlab_project_id)
-    pipeline = project.pipelines.create(
-        {
-            "ref": "main",
-            "variables": [
-                {"key": "HIL_BENCH_ID", "value": bench.bench_id},
-                {"key": "HIL_CAMPAIGN_NAME", "value": campaign_name},
-            ],
-        }
-    )
+        await on_progress(0.25, f"[GITLAB] Connexion à {gitlab_url} (projet {project_id})...")
+
+    def _run_gitlab_sync() -> Any:
+        gl = gitlab.Gitlab(gitlab_url, private_token=cfg.gitlab_token)
+        project = gl.projects.get(project_id)
+        ref = getattr(project, "default_branch", None) or "main"
+        return project.pipelines.create(
+            {
+                "ref": ref,
+                "variables": [
+                    {"key": "HIL_BENCH_ID", "value": bench.bench_id},
+                    {"key": "HIL_CAMPAIGN_NAME", "value": campaign_name},
+                ],
+            }
+        )
+
+    pipeline = await asyncio.to_thread(_run_gitlab_sync)
     log = f"[GITLAB] Pipeline #{pipeline.id} déclenchée : {pipeline.web_url}"
     if on_progress:
         await on_progress(1.0, log)

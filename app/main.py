@@ -289,10 +289,14 @@ def main_page() -> None:
     jira_view = JiraPanelView(get_bench=lambda: twin_view.bench)
 
     async def _on_ci_completed(run_res: CIRunResponse) -> None:
-        analyses = analyze_failed_tests(run_res.summary.tests, bench=twin_view.bench)
-        analysis_view.update_results(run_res.summary, analyses)
-        polarion_view.update_from_run(run_res.summary, analyses)
-        jira_view.update_from_run(run_res.summary, analyses)
+        try:
+            analyses = analyze_failed_tests(run_res.summary.tests, bench=twin_view.bench)
+            analysis_view.update_results(run_res.summary, analyses)
+            polarion_view.update_from_run(run_res.summary, analyses)
+            jira_view.update_from_run(run_res.summary, analyses)
+        except Exception as exc:
+            analysis_view.show_error(f"Erreur lors du post-traitement des résultats : {exc}")
+            raise
 
     ci_view = CIPanelView(get_bench=lambda: twin_view.bench, on_run_completed=_on_ci_completed)
 
