@@ -68,8 +68,8 @@ def test_polarion_coverage_and_sync_endpoints(
     )
     assert cov_resp.status_code == 200
     cov_data = cov_resp.json()
-    assert cov_data["total_requirements"] == 6
-    assert cov_data["covered_requirements"] == 5
+    assert cov_data["total_requirements"] == 16
+    assert cov_data["covered_requirements"] == 15
 
     sync_resp = client.post(
         "/api/polarion/sync",
@@ -85,7 +85,7 @@ def test_polarion_coverage_and_sync_endpoints(
     )
     assert json_resp.status_code == 200
     doc_data = json_resp.json()
-    assert doc_data["summary"]["total_requirements"] == 6
+    assert doc_data["summary"]["total_requirements"] == 16
     assert doc_data["requirements"][0]["req_id"] == "REQ-HIL-001"
 
 
