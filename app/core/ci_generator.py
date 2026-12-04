@@ -167,9 +167,9 @@ def generate_github_actions(
                 "steps": [
                     {"uses": "actions/checkout@v4"},
                     {
-                        "name": "Setup Python 3.11",
+                        "name": "Setup Python 3.14",
                         "uses": "actions/setup-python@v5",
-                        "with": {"python-version": "3.11"},
+                        "with": {"python-version": "3.14"},
                     },
                     {
                         "name": "HIL Bench Healthcheck",

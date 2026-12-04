@@ -66,3 +66,57 @@ def test_analyze_failed_tests_filters_only_ko(sample_bench: BenchConfig) -> None
     results = analyze_failed_tests(tests, bench=sample_bench, settings=Settings(openai_api_key=""))
     assert len(results) == 1
     assert results[0].test_name == "test_req_hil_003_uds_diag_latency"
+
+
+def test_analyze_ko_markdown_fenced_llm_and_all_heuristics(sample_bench: BenchConfig) -> None:
+    mock_client = MagicMock()
+    mock_client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(
+                    content=(
+                        "```json\n"
+                        '{"category": "Bug logiciel", '
+                        '"root_cause": "Null pointer dans le firmware.", '
+                        '"corrective_action": "Corriger le pointeur.", '
+                        '"confidence": 0.91}\n'
+                        "```"
+                    )
+                )
+            )
+        ]
+    )
+    res_fenced = analyze_ko_test(
+        _sample_ko_test(),
+        bench=sample_bench,
+        settings=Settings(openai_api_key="k"),
+        client=mock_client,
+    )
+    assert res_fenced.category == KOCategory.SOFTWARE_BUG
+    assert res_fenced.source == "llm"
+
+    # Heuristics: hardware, config, software (no equipment match)
+    hw_test = TestCaseResult(
+        name="t_hw",
+        classname="c",
+        status="FAILED",
+        equipment_id="PROBE-CAN-01",
+        failure_message="CAN frame loss BIT_STUFFING_ERR",
+    )
+    assert analyze_ko_test(hw_test, bench=sample_bench, settings=Settings(openai_api_key="")).category == KOCategory.HARDWARE_FAILURE
+
+    cfg_test = TestCaseResult(
+        name="t_cfg",
+        classname="c",
+        status="FAILED",
+        failure_message="Invalid yaml port configuration",
+    )
+    assert analyze_ko_test(cfg_test, bench=None, settings=Settings(openai_api_key="")).category == KOCategory.CONFIG_ISSUE
+
+    sw_test = TestCaseResult(
+        name="t_sw",
+        classname="c",
+        status="FAILED",
+        failure_message="AssertionError: value != 42",
+    )
+    assert analyze_ko_test(sw_test, bench=sample_bench, settings=Settings(openai_api_key="")).category == KOCategory.SOFTWARE_BUG

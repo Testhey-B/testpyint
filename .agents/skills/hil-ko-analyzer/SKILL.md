@@ -1,42 +1,52 @@
 ---
 name: hil-ko-analyzer
 description: >-
-  Analyse intelligente des tests en échec (KO) d'une campagne HIL à partir d'un rapport JUnit XML
-  et de la configuration YAML de la paillasse. Classifie la cause racine (Bug logiciel, Défaillance
-  matérielle / banc, Problème de configuration, Timeout réseau), recommande une action corrective
-  et génère optionnellement des tickets Jira ou un rapport JSON.
+  Analyze failed HIL tests (KO) from a JUnit XML report and a bench YAML config.
+  Classify root cause (Bug logiciel, Défaillance matérielle / banc, Problème de configuration, Timeout réseau),
+  suggest a fix, and optionally export Jira tickets or JSON.
 ---
 
-# HIL KO Analyzer Skill
+# HIL KO Analyzer
 
-Ce skill encapsule la procédure d'analyse des échecs (**KO**) sur bancs de tests matériels (**HIL / Paillasses**) à partir des rapports `JUnit XML` et de la topologie YAML du banc.
+## Goal
+Analyze `FAILED` and `ERROR` tests from a HIL JUnit XML file using the bench YAML topology.
 
-## Quand utiliser ce skill
+## When to Use
+Use this skill when the user asks to:
+- Analyze failed (`KO`, `FAILED`, `ERROR`) tests in a JUnit XML file (e.g., `junit_results.xml`, `junit_report.xml`).
+- Find the root cause of a HIL bench failure.
+- Classify failures into standard categories and suggest fixes.
 
-Activez ce skill lorsque l'utilisateur demande :
-- D'analyser des tests `FAILED` / `ERROR` dans un fichier `junit_results.xml` ou `junit_report.xml`.
-- D'identifier la cause racine matérielle, réseau, de configuration ou logicielle d'un KO sur une paillasse HIL.
-- De générer un diagnostic structuré ou des tickets Jira prêts à l'import à partir des KO d'une campagne.
+## Inputs
+- `--junit`: Path to JUnit XML file (required).
+- `--bench`: Path to bench YAML file (default: `samples/paillasse_hil_01.yaml`).
+- `--jira-json`: Optional output path for Jira JSON.
+- `--jira-csv`: Optional output path for Jira CSV.
 
-## Procédure d'analyse
-
-1. **Collecter les entrées :**
-   - Rapport JUnit XML (ex. `junit_results.xml`).
-   - Configuration YAML de la paillasse (ex. `samples/paillasse_hil_01.yaml`) pour enrichir le diagnostic avec les IP, firmwares, numéros de série et statuts matériels.
-
-2. **Exécuter l'analyseur Python du projet :**
+## Steps
+1. Find the JUnit XML path and bench YAML path. If the user did not specify a bench file, use `samples/paillasse_hil_01.yaml`.
+2. Run this exact command in PowerShell:
    ```powershell
-   .\.venv\Scripts\python.exe .agents/skills/hil-ko-analyzer/scripts/analyze_ko.py --junit junit_results.xml --bench samples/paillasse_hil_01.yaml
+   .\.venv\Scripts\python.exe .agents/skills/hil-ko-analyzer/scripts/analyze_ko.py --junit <JUNIT_PATH> --bench <BENCH_PATH>
    ```
-   - Si `OPENAI_API_KEY` est défini dans `.env`, l'analyseur interroge le LLM configuré (`OPENAI_BASE_URL` / `OPENAI_MODEL`).
-   - Sinon, il bascule automatiquement sur le **moteur heuristique hors-ligne** (`app/core/ai_analyzer.py`).
+3. Optional: If the user also wants Jira export files, append `--jira-json jira_ko.json` and/or `--jira-csv jira_ko.csv`.
+4. Read the script output and present the results using the Output Format below.
 
-3. **Catégories de KO standardisées :**
-   - `Bug logiciel` : assertion applicative ou firmware échouée.
-   - `Défaillance matérielle / banc` : perte de trames CAN-FD, défaut de terminaison, équipement en état `degraded`/`offline`.
-   - `Problème de configuration` : incohérence de port, débit ou variable YAML.
-   - `Timeout réseau` : latence socket / DoIP / SCPI dépassée.
+## Rules
+- Do NOT invent root causes. Always use the script output.
+- Analyzer mode is automatic:
+  - If `OPENAI_API_KEY` is set in `.env`: uses the configured LLM.
+  - If `OPENAI_API_KEY` is empty: uses the offline heuristic engine (`app/core/ai_analyzer.py`).
+- Standard KO categories (returned by the script):
+  - `Bug logiciel`: Software or firmware assertion failed.
+  - `Défaillance matérielle / banc`: Hardware/bus fault (e.g., CAN-FD frame loss, `degraded`/`offline` equipment).
+  - `Problème de configuration`: Wrong port, baudrate, or YAML parameter.
+  - `Timeout réseau`: Socket, DoIP, UDS, or SCPI timeout.
 
-4. **Restitution & Actions (optionnel) :**
-   - Présenter pour chaque KO : **Test**, **Équipement**, **Catégorie**, **Cause racine probable** et **Action corrective recommandée**.
-   - Pour exporter directement les KO en tickets Jira, ajouter `--jira-json jira_ko.json` ou `--jira-csv jira_ko.csv`.
+## Output Format
+For each failed test, list:
+- **Test**: `<test_name>`
+- **Equipment**: `<equipment_id>`
+- **Category**: `<category>`
+- **Root Cause**: `<root_cause>`
+- **Recommended Fix**: `<corrective_action>`

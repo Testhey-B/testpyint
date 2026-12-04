@@ -1,47 +1,55 @@
 ---
 name: hil-jira-generator
 description: >-
-  Génère des tickets Bug Jira structurés à partir des tests en échec (KO) d'une campagne HIL
-  (rapport JUnit XML ou simulateur intégré) et de la configuration YAML de la paillasse.
-  Enrichit chaque ticket avec le diagnostic IA/heuristique, la priorité, l'environnement matériel
-  et exporte en Jira CSV ou JSON REST (issueUpdates).
+  Generate structured Jira Bug tickets from failed HIL tests (KO) in a JUnit XML report
+  or the built-in HIL simulator, enriched with bench YAML hardware info and AI/heuristic diagnosis.
+  Exports to Jira CSV or Jira REST JSON (issueUpdates).
 ---
 
-# HIL Jira Ticket Generator Skill
+# HIL Jira Ticket Generator
 
-Ce skill encapsule la génération et l'export de tickets **Bug Jira** à partir des cas de test en échec (`FAILED` / `ERROR`) d'une campagne HIL.
+## Goal
+Create structured Jira `Bug` tickets for every `FAILED` or `ERROR` test in a HIL campaign.
 
-## Quand utiliser ce skill
+## When to Use
+Use this skill when the user asks to:
+- Generate Jira tickets from a JUnit XML report or from the HIL simulator.
+- Export HIL failures to Jira CSV or Jira REST JSON (`issueUpdates`).
+- Format bug reports with hardware environment details and root-cause analysis.
 
-Activez ce skill lorsque l'utilisateur demande :
-- De générer des tickets Jira à partir d'un rapport JUnit XML (`junit_report.xml`, `junit_results.xml`) ou d'une simulation HIL.
-- D'exporter des anomalies HIL au format **Jira CSV** ou **Jira REST JSON (`issueUpdates`)**.
-- De rédiger ou formater des tickets Jira enrichis avec le contexte matériel (paillasse, IP, S/N, firmware) et l'analyse de cause racine.
+## Inputs
+- Source (pick one):
+  - `--junit <PATH>`: Path to JUnit XML report (e.g., `junit_report.xml`).
+  - `--simulate`: Use the built-in 40-test / 5-KO HIL simulator (no JUnit file needed).
+- `--bench <PATH>`: Path to bench YAML (default: `samples/paillasse_hil_01.yaml`).
+- `--project-key <KEY>`: Jira project key (default: `HIL`).
+- `--json <PATH>`: Optional output file for Jira REST JSON (`issueUpdates`).
+- `--csv <PATH>`: Optional output file for Jira CSV.
 
-## Procédure de génération
+## Steps
+1. Choose the command based on the user request:
+   - **IF the user provides a JUnit XML file**:
+     ```powershell
+     .\.venv\Scripts\python.exe .agents/skills/hil-jira-generator/scripts/generate_jira.py --junit <JUNIT_PATH> --bench samples/paillasse_hil_01.yaml --project-key HIL
+     ```
+   - **IF the user wants a simulation / has no JUnit file**:
+     ```powershell
+     .\.venv\Scripts\python.exe .agents/skills/hil-jira-generator/scripts/generate_jira.py --simulate --bench samples/paillasse_hil_01.yaml --project-key HIL
+     ```
+2. If the user asks for exported files, add `--json jira_tickets.json` and/or `--csv jira_tickets.csv`.
+3. Run the command in PowerShell and check exit code `0`.
+4. Report the generated tickets and any exported file paths.
 
-1. **Identifier les entrées :**
-   - Rapport JUnit XML (ex. `junit_report.xml`) **ou** option `--simulate` pour générer la campagne simulée (40 tests dont 5 KO).
-   - Configuration YAML de la paillasse (ex. `samples/paillasse_hil_01.yaml`).
-   - Clé projet Jira (par défaut `HIL`, configurable via `--project-key`).
+## Rules
+- Do NOT manually write Jira JSON or CSV. Always run `generate_jira.py`.
+- Priority mapping (handled by script):
+  - `Bug logiciel` -> `Highest`
+  - `Défaillance matérielle / banc` or `Timeout réseau` -> `High`
+  - `Problème de configuration` / other -> `Medium`
+- Each ticket includes: `issue_key` (`<KEY>-101`, ...), `summary`, `priority`, `labels`, `environment` (bench, location, IP, S/N, firmware, status), and Jira-formatted `description`.
 
-2. **Exécuter le script du skill :**
-   ```powershell
-   .\.venv\Scripts\python.exe .agents/skills/hil-jira-generator/scripts/generate_jira.py --junit junit_report.xml --bench samples/paillasse_hil_01.yaml --project-key HIL --json jira_tickets.json --csv jira_tickets.csv
-   ```
-   Ou en mode simulateur (sans fichier JUnit préalable) :
-   ```powershell
-   .\.venv\Scripts\python.exe .agents/skills/hil-jira-generator/scripts/generate_jira.py --simulate --bench samples/paillasse_hil_01.yaml --project-key HIL --json jira_tickets.json --csv jira_tickets.csv
-   ```
-
-3. **Règles de construction des tickets :**
-   - **Analyse préalable** : `analyze_failed_tests` utilise le LLM configuré (`OPENAI_API_KEY` dans `.env`) ou bascule automatiquement sur le moteur heuristique hors-ligne (`app/core/ai_analyzer.py`).
-   - **Priorité automatique** :
-     - `Bug logiciel` → `Highest`
-     - `Défaillance matérielle / banc` ou `Timeout réseau` → `High`
-     - `Problème de configuration` / autre → `Medium`
-   - **Champs inclus** : `issue_key` (`<KEY>-101`, ...), `summary`, `priority`, `labels` (`hil-auto-ko`, `<bench_id>`, `<req_id>`, `<equipment_id>`), `environment` (paillasse, localisation, IP, S/N, firmware, état), et `description` en markup Jira (`h2.`, `{code:python}`).
-
-4. **Restitution à l'utilisateur :**
-   - Afficher le récapitulatif des tickets générés (clé, priorité, résumé, exigence liée, équipement).
-   - Indiquer les chemins des fichiers exportés (`.json` / `.csv`) s'ils ont été demandés.
+## Output Format
+1. Summary line: `Campaign | Total | KO | Tickets generated`
+2. Bullet list of tickets:
+   - `<issue_key>` [`<priority>`] `<summary>` (Req: `<requirement_id>`, Eq: `<equipment_id>`)
+3. Exported file paths (if `--json` or `--csv` was used).
